@@ -4,9 +4,14 @@ on:
   push:
     tags:
       - "v*"
+  workflow_dispatch:
 
 permissions:
   contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   release:
@@ -25,8 +30,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           pkg="build/FeiLianControl-${GITHUB_REF_NAME#v}.pkg"
-          gh release create "$GITHUB_REF_NAME" \
-            "$pkg" \
-            "$pkg.sha256" \
-            --title "FeiLian Control $GITHUB_REF_NAME" \
-            --generate-notes
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "$pkg" "$pkg.sha256" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" \
+              "$pkg" \
+              "$pkg.sha256" \
+              --title "FeiLian Control $GITHUB_REF_NAME" \
+              --generate-notes
+          fi
