@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0 — 2026-12-24
+
+- Redesigned the menu bar panel: status card, one-click primary action, progress state, and grouped settings instead of a flat menu.
+- Fixed process detection for names longer than 15 characters (`CorpLinkExtension`, `corplink-service`, `CorpLink Finder Sync`): `pgrep -x`/`pkill -x` never matched them, so stop/status could misreport leftover processes. Detection and cleanup now use bounded full-command patterns that also match the kernel-truncated names.
+- Added regression tests covering truncated and full process names and prefix collisions.
+
 ## 0.3.0 — 2026-11-08
 
 - Added launch at login, operation progress and disabled action buttons while an operation is running.

@@ -6,6 +6,18 @@ import Darwin
 
 final class FeiLianControlAppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
+        if CommandLine.arguments.contains("--register-login-item") {
+            if SMAppService.mainApp.status == .enabled {
+                exit(0)
+            }
+            do {
+                try SMAppService.mainApp.register()
+                exit(SMAppService.mainApp.status == .enabled ? 0 : 2)
+            } catch {
+                FileHandle.standardError.write(Data("无法注册登录项：\(error.localizedDescription)\n".utf8))
+                exit(1)
+            }
+        }
         guard CommandLine.arguments.contains("--unregister-login-item") else { return }
         if SMAppService.mainApp.status == .notRegistered {
             exit(0)
@@ -27,34 +39,16 @@ struct FeiLianControlApp: App {
 
     var body: some Scene {
         MenuBarExtra {
-            Text(model.statusText)
-            Divider()
-            Button("停用飞连（全部后台）") { model.run("stop") }
-                .disabled(model.isBusy)
-            Button("仅退出飞连界面") { model.run("stop-ui") }
-                .disabled(model.isBusy)
-            Button("恢复飞连") { model.run("start") }
-                .disabled(model.isBusy)
-            Divider()
-            Button("查看详细状态…") { model.showStatus() }
-            Button("故障诊断…") { model.showDoctor() }
-            Toggle("登录时自动启动", isOn: Binding(
-                get: { model.launchAtLogin },
-                set: { _ in model.toggleLaunchAtLogin() }
-            ))
-            Button("验证方式：\(model.authModeText)") { model.showAuthInfo() }
-            Divider()
-            Button("关于飞连控制") { model.showAbout() }
-            Button("退出菜单栏") { NSApplication.shared.terminate(nil) }
+            ControlPanelView(model: model)
         } label: {
             Image(systemName: model.statusIcon)
                 .accessibilityLabel(Text(model.statusText))
         }
-        .menuBarExtraStyle(.menu)
+        .menuBarExtraStyle(.window)
     }
 }
 
-enum ControlState {
+enum ControlState: Equatable {
     case checking
     case running
     case uiOnly
@@ -64,35 +58,45 @@ enum ControlState {
 
     var text: String {
         switch self {
-        case .checking:
-            return "飞连：检查中…"
-        case .running:
-            return "飞连：后台运行中"
-        case .uiOnly:
-            return "飞连：仅界面运行"
-        case .stopped:
-            return "飞连：已停用"
-        case .unavailable:
-            return "控制助手不可用（请点“故障诊断”）"
-        case .operating(let text):
-            return text
+        case .checking: return "检查中…"
+        case .running: return "后台运行中"
+        case .uiOnly: return "仅界面运行"
+        case .stopped: return "已停用"
+        case .unavailable: return "助手不可用"
+        case .operating(let text): return text
+        }
+    }
+
+    var subtitle: String {
+        switch self {
+        case .checking: return "正在读取飞连状态"
+        case .running: return "飞连后台服务正在采集和上报"
+        case .uiOnly: return "界面已退出，后台服务仍在运行"
+        case .stopped: return "飞连后台服务已停止"
+        case .unavailable: return "请运行故障诊断检查安装"
+        case .operating(let text): return text
         }
     }
 
     var icon: String {
         switch self {
-        case .checking:
-            return "shield"
-        case .running:
-            return "shield.fill"
-        case .uiOnly:
-            return "shield"
-        case .stopped:
-            return "shield.slash"
-        case .unavailable:
-            return "exclamationmark.triangle"
-        case .operating:
-            return "arrow.triangle.2.circlepath"
+        case .checking: return "shield"
+        case .running: return "shield.fill"
+        case .uiOnly: return "shield.lefthalf.filled"
+        case .stopped: return "shield.slash.fill"
+        case .unavailable: return "exclamationmark.triangle.fill"
+        case .operating: return "arrow.triangle.2.circlepath"
+        }
+    }
+
+    var tint: Color {
+        switch self {
+        case .checking: return .secondary
+        case .running: return .orange
+        case .uiOnly: return .yellow
+        case .stopped: return .green
+        case .unavailable: return .red
+        case .operating: return .accentColor
         }
     }
 
@@ -110,14 +114,12 @@ final class ControlModel: ObservableObject {
     var statusText: String { state.text }
     var statusIcon: String { state.icon }
     var isBusy: Bool { state.isBusy }
+
     var authModeText: String {
         switch authMode {
-        case "touchid":
-            return "Touch ID"
-        case "invalid":
-            return "配置无效"
-        default:
-            return "一键（不验证）"
+        case "touchid": return "Touch ID"
+        case "invalid": return "配置无效"
+        default: return "一键（不验证）"
         }
     }
 
@@ -184,12 +186,9 @@ final class ControlModel: ObservableObject {
         guard !isBusy else { return }
         let progressText: String
         switch command {
-        case "stop":
-            progressText = "正在停用飞连全部后台…"
-        case "start":
-            progressText = "正在恢复飞连…"
-        default:
-            progressText = "正在退出飞连界面…"
+        case "stop": progressText = "正在停用飞连…"
+        case "start": progressText = "正在恢复飞连…"
+        default: progressText = "正在退出飞连界面…"
         }
         state = .operating(progressText)
 
@@ -205,7 +204,7 @@ final class ControlModel: ObservableObject {
                     : result.output
                 self.showTextWindow(
                     title: "操作失败",
-                    message: output + "\n\n可点击菜单中的“故障诊断…”检查安装和助手连接。"
+                    message: output + "\n\n可点击“故障诊断”检查安装和助手连接。"
                 )
             }
         }
@@ -235,10 +234,7 @@ final class ControlModel: ObservableObject {
             }
         } catch {
             launchAtLogin = SMAppService.mainApp.status == .enabled
-            showAlert(
-                title: "无法更改登录时自动启动",
-                message: error.localizedDescription
-            )
+            showAlert(title: "无法更改登录时自动启动", message: error.localizedDescription)
         }
     }
 
@@ -381,5 +377,188 @@ final class ControlModel: ObservableObject {
         } catch {
             return (1, "\(path): \(error.localizedDescription)\n")
         }
+    }
+}
+
+struct ControlPanelView: View {
+    @ObservedObject var model: ControlModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            header
+            statusCard
+            primaryAction
+            secondaryActions
+            Divider()
+            settings
+            Divider()
+            footer
+        }
+        .padding(16)
+        .frame(width: 320)
+    }
+
+    private var header: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "shield.lefthalf.filled")
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(.tint)
+            VStack(alignment: .leading, spacing: 1) {
+                Text("飞连控制")
+                    .font(.headline)
+                Text("FeiLian Control")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            statusPill
+        }
+    }
+
+    private var statusPill: some View {
+        HStack(spacing: 5) {
+            Circle()
+                .fill(model.state.tint)
+                .frame(width: 7, height: 7)
+            Text(model.state.text)
+                .font(.caption.weight(.medium))
+                .foregroundStyle(model.state.tint)
+        }
+        .padding(.horizontal, 9)
+        .padding(.vertical, 4)
+        .background(model.state.tint.opacity(0.12), in: Capsule())
+    }
+
+    private var statusCard: some View {
+        HStack(spacing: 12) {
+            ZStack {
+                Circle()
+                    .fill(model.state.tint.opacity(0.14))
+                    .frame(width: 42, height: 42)
+                Image(systemName: model.state.icon)
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(model.state.tint)
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                Text(model.state.text)
+                    .font(.system(size: 15, weight: .semibold))
+                Text(model.state.subtitle)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(12)
+        .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+
+    private var primaryAction: some View {
+        Group {
+            if model.isBusy {
+                HStack(spacing: 8) {
+                    ProgressView()
+                        .controlSize(.small)
+                    Text(model.state.text)
+                        .font(.system(size: 13, weight: .medium))
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 9)
+                .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+            } else if model.state == .stopped {
+                Button {
+                    model.run("start")
+                } label: {
+                    Label("恢复飞连", systemImage: "play.fill")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(.green)
+                .controlSize(.large)
+            } else {
+                Button {
+                    model.run("stop")
+                } label: {
+                    Label("停用飞连（全部后台）", systemImage: "stop.fill")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(.red)
+                .controlSize(.large)
+            }
+        }
+    }
+
+    private var secondaryActions: some View {
+        HStack(spacing: 8) {
+            Button {
+                model.run("stop-ui")
+            } label: {
+                Label("仅退出界面", systemImage: "xmark.circle")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.bordered)
+            .disabled(model.isBusy)
+
+            Button {
+                model.refresh()
+            } label: {
+                Label("刷新", systemImage: "arrow.clockwise")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.bordered)
+            .disabled(model.isBusy)
+        }
+        .controlSize(.regular)
+    }
+
+    private var settings: some View {
+        VStack(spacing: 8) {
+            HStack {
+                Label("验证方式", systemImage: "lock.shield")
+                    .font(.callout)
+                Spacer()
+                Button(model.authModeText) {
+                    model.showAuthInfo()
+                }
+                .buttonStyle(.link)
+                .font(.callout)
+            }
+            HStack {
+                Label("登录时自动启动", systemImage: "power")
+                    .font(.callout)
+                Spacer()
+                Toggle("", isOn: Binding(
+                    get: { model.launchAtLogin },
+                    set: { _ in model.toggleLaunchAtLogin() }
+                ))
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .controlSize(.small)
+            }
+        }
+    }
+
+    private var footer: some View {
+        HStack(spacing: 6) {
+            Button("状态详情") { model.showStatus() }
+                .buttonStyle(.link)
+            Text("·").foregroundStyle(.tertiary)
+            Button("故障诊断") { model.showDoctor() }
+                .buttonStyle(.link)
+            Text("·").foregroundStyle(.tertiary)
+            Button("关于") { model.showAbout() }
+                .buttonStyle(.link)
+            Spacer()
+            Button {
+                NSApplication.shared.terminate(nil)
+            } label: {
+                Image(systemName: "power")
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.secondary)
+            .help("退出菜单栏")
+        }
+        .font(.caption)
     }
 }

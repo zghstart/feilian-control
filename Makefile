@@ -5,7 +5,7 @@ BUILD := $(ROOT)/build
 SWIFTC := xcrun swiftc
 SWIFTFLAGS := -swift-version 5 -O
 
-VERSION := 0.3.0
+VERSION := 0.4.0
 APP := $(BUILD)/飞连控制.app
 PKGROOT := $(BUILD)/pkgroot
 COMPONENT := $(BUILD)/component.pkg

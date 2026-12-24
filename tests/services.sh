@@ -242,6 +242,34 @@ test_finder_sync_pattern_respects_executable_boundaries() (
   [[ ! "/usr/bin/notes --file /tmp/CorpLinkFinderSync.txt" =~ $FINDER_SYNC_PATTERN ]]
 )
 
+test_process_patterns_match_truncated_and_full_names() (
+  local ext_pattern='(^|/)CorpLinkExtensi(on)?([[:space:]]|$)'
+  local svc_pattern='(^|/)corplink-servic(e)?([[:space:]]|$)'
+  local ne_pattern='(^|/)CorplinkNe([[:space:]]|$)'
+  local cl_pattern='(^|/)clpolicy([[:space:]]|$)'
+
+  [[ "CorpLinkExtensi" =~ $ext_pattern ]] || { echo "FAIL: 应匹配截断名 CorpLinkExtensi" >&2; return 1; }
+  [[ "CorpLinkExtension" =~ $ext_pattern ]] || { echo "FAIL: 应匹配完整名 CorpLinkExtension" >&2; return 1; }
+  [[ "/Library/CorpLink/CorpLink System Extension.app/Contents/MacOS/CorpLinkExtension --cmd=normal" =~ $ext_pattern ]] || { echo "FAIL: 应匹配完整路径" >&2; return 1; }
+  [[ ! "CorpLinkExtensionHelper" =~ $ext_pattern ]] || { echo "FAIL: 不应匹配前缀相同的其他进程" >&2; return 1; }
+
+  [[ "corplink-servic" =~ $svc_pattern ]] || { echo "FAIL: 应匹配截断名 corplink-servic" >&2; return 1; }
+  [[ "corplink-service" =~ $svc_pattern ]] || { echo "FAIL: 应匹配完整名 corplink-service" >&2; return 1; }
+  [[ "/usr/local/corplink/corplink-service" =~ $svc_pattern ]] || { echo "FAIL: 应匹配完整路径" >&2; return 1; }
+  [[ ! "corplink-service-helper" =~ $svc_pattern ]] || { echo "FAIL: 不应匹配前缀相同的其他进程" >&2; return 1; }
+
+  [[ "CorplinkNe" =~ $ne_pattern ]] || { echo "FAIL: 应匹配 CorplinkNe" >&2; return 1; }
+  [[ "clpolicy" =~ $cl_pattern ]] || { echo "FAIL: 应匹配 clpolicy" >&2; return 1; }
+  [[ ! "clpolicy-agent" =~ $cl_pattern ]] || { echo "FAIL: 不应匹配前缀相同的其他进程" >&2; return 1; }
+
+  # 所有模式都必须出现在共享数组中，stop/status 才会使用它们。
+  local joined="${FEILIAN_PROCESS_PATTERNS[*]}"
+  [[ "$joined" == *"$ext_pattern"* && "$joined" == *"$svc_pattern"* && "$joined" == *"$ne_pattern"* && "$joined" == *"$cl_pattern"* ]] || {
+    echo "FAIL: FEILIAN_PROCESS_PATTERNS 缺少必需模式" >&2
+    return 1
+  }
+)
+
 tests=(
   test_restore_kickstarts_loaded_stopped_service
   test_restore_leaves_running_service_alone
@@ -258,6 +286,7 @@ tests=(
   test_finder_extension_is_enabled_when_present
   test_finder_absence_is_skipped
   test_finder_sync_pattern_respects_executable_boundaries
+  test_process_patterns_match_truncated_and_full_names
 )
 
 for test_name in "${tests[@]}"; do

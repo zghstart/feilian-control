@@ -5,7 +5,7 @@
 #   status/auth/doctor 不需要 root，也不弹验证
 set -u
 
-VERSION="0.3.0"
+VERSION="0.4.0"
 LIBEXEC="/Library/PrivilegedHelperTools/feilian-control"
 CONFIG="/Library/PrivilegedHelperTools/feilian-control/auth.conf"
 

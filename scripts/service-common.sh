@@ -3,8 +3,18 @@
 # 本文件不自行切换权限或修改全局 shell 选项，便于独立做 mock 测试。
 
 FINDER_EXTENSION="com.volcengine.corplink.networkextension-wrapper.FinderSync"
-# macOS 的 -x 不支持超过 19 字符的进程名；用完整命令行中的可执行文件边界匹配。
+# macOS 的 pgrep/pkill -x 只匹配 15 字符以内的进程名；长进程名必须用完整命令行中的可执行文件边界匹配。
 FINDER_SYNC_PATTERN='(^|/)CorpLink Finder Sync([[:space:]]|$)'
+# 进程名可能被内核截断为 15 字符（如 CorpLinkExtensi / corplink-servic），
+# 因此同时匹配截断名和完整名，并兼容完整路径形式的命令行。
+FEILIAN_PROCESS_PATTERNS=(
+  '(^|/)CorpLinkExtensi(on)?([[:space:]]|$)'
+  '(^|/)corplink-servic(e)?([[:space:]]|$)'
+  '(^|/)CorplinkNe([[:space:]]|$)'
+  '(^|/)clpolicy([[:space:]]|$)'
+  "$FINDER_SYNC_PATTERN"
+  '/corplink-mdm/policy/bin/ruby'
+)
 SYSTEM_LABELS=(
   com.corplink.mdm.policy
   com.volcengine.corplink.systemextension
@@ -136,16 +146,13 @@ set_finder_extension() {
 }
 
 feilian_background_processes_running() {
-  local name
-  for name in CorpLinkExtension corplink-service CorplinkNe clpolicy; do
-    if /usr/bin/pgrep -x "$name" >/dev/null 2>&1; then
+  local pattern
+  for pattern in "${FEILIAN_PROCESS_PATTERNS[@]}"; do
+    if /usr/bin/pgrep -f "$pattern" >/dev/null 2>&1; then
       return 0
     fi
   done
-  if /usr/bin/pgrep -f "$FINDER_SYNC_PATTERN" >/dev/null 2>&1; then
-    return 0
-  fi
-  /usr/bin/pgrep -f '/corplink-mdm/policy/bin/ruby' >/dev/null 2>&1
+  return 1
 }
 
 feilian_processes_running() {

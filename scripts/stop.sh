@@ -59,15 +59,15 @@ done
 sleep 1
 
 echo "==> 清理残留进程"
-for name in CorpLinkExtension corplink-service CorplinkNe clpolicy; do
-  pkill -TERM -x "$name" 2>/dev/null || true
+for pattern in "${FEILIAN_PROCESS_PATTERNS[@]}"; do
+  pkill -TERM -f "$pattern" 2>/dev/null || true
 done
-pkill -TERM -f "$FINDER_SYNC_PATTERN" 2>/dev/null || true
+pkill -TERM -x CorpLink 2>/dev/null || true
 sleep 1
-for name in CorpLinkExtension corplink-service CorplinkNe clpolicy CorpLink; do
-  pkill -KILL -x "$name" 2>/dev/null || true
+for pattern in "${FEILIAN_PROCESS_PATTERNS[@]}"; do
+  pkill -KILL -f "$pattern" 2>/dev/null || true
 done
-pkill -KILL -f "$FINDER_SYNC_PATTERN" 2>/dev/null || true
+pkill -KILL -x CorpLink 2>/dev/null || true
 
 echo
 echo "==> 检查结果"
